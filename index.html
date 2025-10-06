@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Simulator Dewatering — Politeknik Industri Logam Morowali</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --accent:#c8102e;
+      --dark:#0b0b0b;
+      --muted:#666666;
+      --card-shadow: 0 8px 22px rgba(11,11,11,0.06);
+      --radius:12px;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--dark);}
+    .container{max-width:1200px;margin:26px auto;padding:18px;display:grid;grid-template-columns:340px 1fr 420px;gap:18px;}
+    header{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-bottom:6px}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#7f0b1a);display:flex;align-items:center;justify-content:center;color:white;font-weight:800}
+    h1{font-size:18px;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .card{background:white;border-radius:var(--radius);padding:14px;box-shadow:var(--card-shadow);transition:transform .18s ease, box-shadow .18s ease}
+    .card:hover{transform:translateY(-4px)}
+    label{font-size:13px;color:var(--muted);min-width:120px}
+    .form-row{display:flex;gap:8px;margin-bottom:10px;align-items:center}
+    input[type="number"], select {flex:1;padding:8px;border-radius:8px;border:1px solid #eee;font-size:14px}
+    button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:700}
+    button.secondary{background:#111}
+    .small{font-size:12px;color:var(--muted)}
+    .results .stat{padding:10px;border-radius:10px;background:linear-gradient(180deg,#fff,#fafafa)}
+    .stat .val{font-size:18px;font-weight:800;color:var(--accent)}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:8px;text-align:center;border-bottom:1px solid #f4f4f4}
+    .svg-wrap{width:100%;height:220px;display:flex;align-items:center;justify-content:center}
+    .chart-wrap{padding:10px;background:white;border-radius:10px}
+    footer{grid-column:1/-1;margin-top:10px;font-size:12px;color:var(--muted);text-align:right}
+    @media (max-width:1100px){
+      .container{grid-template-columns:1fr;padding:12px}
+      header{flex-direction:column;align-items:flex-start}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">PIM</div>
+      <div>
+        <h1>Simulator Dewatering — Politeknik Industri Logam Morowali</h1>
+        <p class="lead">Simulasi Thickener, Filter Press, Vacuum Filter, Centrifuge, Rotary Drum — lihat moisture, air removed, effisiensi, grafik, export.</p>
+      </div>
+    </header>
+
+    <!-- LEFT: Controls -->
+    <div class="card">
+      <h3 style="margin:0 0 8px 0">Pengaturan Alat & Umpan</h3>
+
+      <div class="form-row">
+        <label for="equip">Jenis Alat</label>
+        <select id="equip">
+          <option value="thickener">Thickener</option>
+          <option value="filterpress">Filter Press</option>
+          <option value="vacuum">Vacuum Filter</option>
+          <option value="centrifuge">Centrifuge</option>
+          <option value="rotary">Rotary Drum Filter</option>
+        </select>
+      </div>
+
+      <div id="equipParams">
+        <!-- injected params -->
+      </div>
+
+      <hr style="border:none;border-top:1px dashed #eee;margin:10px 0">
+
+      <h4 style="margin:6px 0">Umpan</h4>
+      <div class="form-row"><label>Feed flow (m³/h)</label><input id="feed_flow" type="number" value="10" step="0.1"></div>
+      <div class="form-row"><label>Solid conc. (wt%)</label><input id="feed_solid" type="number" value="20" step="0.1"></div>
+      <div class="form-row"><label>Solid density (kg/m³)</label><input id="rho_s" type="number" value="2700" step="1"></div>
+      <div class="form-row"><label>Water density (kg/m³)</label><input id="rho_w" type="number" value="1000" step="1"></div>
+
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="runBtn">Jalankan Simulasi</button>
+        <button id="resetBtn" class="secondary">Reset</button>
+      </div>
+
+      <div class="small" style="margin-top:10px">
+        Model: perkiraan berbasis rumus sederhana untuk ilustrasi & perbandingan alat. Gunakan parameter untuk men-tune hasil.
+      </div>
+    </div>
+
+    <!-- CENTER: Results -->
+    <div class="card results">
+      <div style="display:flex;gap:12px;margin-bottom:12px">
+        <div class="stat" style="flex:1">
+          <div class="small">Kadar padatan akhir (wt%)</div>
+          <div class="val" id="solid_out">—</div>
+        </div>
+        <div class="stat" style="flex:1">
+          <div class="small">Volume air terpisah (m³/h)</div>
+          <div class="val" id="water_removed">—</div>
+        </div>
+        <div class="stat" style="flex:1">
+          <div class="small">Efisiensi dewatering (%)</div>
+          <div class="val" id="eff_dewatering">—</div>
+        </div>
+      </div>
+
+      <h4 style="margin-top:0">Grafik: Moisture / Water removed vs Time</h4>
+      <div style="display:flex;gap:12px">
+        <div style="flex:1">
+          <div style="height:320px" class="chart-wrap">
+            <canvas id="dewChart" width="800" height="320"></canvas>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="downloadChart">Download Grafik (PNG)</button>
+            <button id="exportCsv">Export CSV</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Illustration + table -->
+    <div class="card">
+      <h4 style="margin:0 0 8px 0">Ilustrasi Alat</h4>
+      <div class="svg-wrap" id="svgWrap"></div>
+
+      <h4 style="margin:12px 0 6px 0">Tabel Ringkasan (per timestep)</h4>
+      <div style="overflow:auto;max-height:260px">
+        <table id="resultTable">
+          <thead><tr><th>Time (min)</th><th>Solid wt% (out)</th><th>Water removed (m³)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>Simulator Dewatering — Politeknik Industri Logam Morowali</footer>
+  </div>
+
+<script>
+/*
+  Simple Dewatering Simulator
+  - Equipments: thickener, filter press, vacuum filter, centrifuge, rotary drum
+  - Models are simplified and parameterized for user tuning
+  - Outputs: solid wt% final, water removed (m3/h), efficiency, time-series plot
+*/
+
+// Helpers
+function el(tag, attrs={}, children=[]) {
+  const e = document.createElement(tag);
+  for(const k in attrs){
+    if(k==='html'){ e.innerHTML = attrs[k]; continue; }
+    if(k==='on'){ attrs[k](e); continue; }
+    e.setAttribute(k, attrs[k]);
+  }
+  children.forEach(c => e.appendChild(c));
+  return e;
+}
+
+// UI refs
+const equipSel = document.getElementById('equip');
+const equipParams = document.getElementById('equipParams');
+const feedFlowEl = document.getElementById('feed_flow');
+const feedSolidEl = document.getElementById('feed_solid');
+const rho_sEl = document.getElementById('rho_s');
+const rho_wEl = document.getElementById('rho_w');
+const runBtn = document.getElementById('runBtn');
+const resetBtn = document.getElementById('resetBtn');
+const svgWrap = document.getElementById('svgWrap');
+const solidOutEl = document.getElementById('solid_out');
+const waterRemovedEl = document.getElementById('water_removed');
+const effDewEl = document.getElementById('eff_dewatering');
+const tableBody = document.querySelector('#resultTable tbody');
+
+let dewChart = null;
+let lastTimeseries = null;
+
+// Default parameter render for each equipment
+function renderParams(){
+  const eq = equipSel.value;
+  equipParams.innerHTML = '';
+  if(eq === 'thickener'){
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Area (m²)</label><input id="thick_area" type="number" value="200">`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Underflow solid wt% target</label><input id="thick_target" type="number" value="40">`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Flux (m³/m²·h)</label><input id="thick_flux" type="number" value="0.5" step="0.01">`}));
+    renderSVG('thickener');
+  } else if(eq === 'filterpress'){
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Press area (m²)</label><input id="fp_area" type="number" value="10"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Pressure (bar)</label><input id="fp_pressure" type="number" value="12" step="0.1"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Cycle time (min)</label><input id="fp_cycle" type="number" value="30"></div>`}));
+    renderSVG('filterpress');
+  } else if(eq === 'vacuum'){
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Filter area (m²)</label><input id="vac_area" type="number" value="20"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Vacuum (kPa)</label><input id="vac_vac" type="number" value="60" step="1"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Residence time (min)</label><input id="vac_time" type="number" value="5"></div>`}));
+    renderSVG('vacuum');
+  } else if(eq === 'centrifuge'){
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>G-force (x g)</label><input id="cent_g" type="number" value="2000"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Solids capture eff (%)</label><input id="cent_eff" type="number" value="90"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Throughput (m³/h)</label><input id="cent_through" type="number" value="5"></div>`}));
+    renderSVG('centrifuge');
+  } else {
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Drum area (m²)</label><input id="rot_area" type="number" value="25"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Rotation (rpm)</label><input id="rot_rpm" type="number" value="10"></div>`}));
+    equipParams.appendChild(el('div',{class:'form-row',html:`<label>Drain time (min)</label><input id="rot_time" type="number" value="6"></div>`}));
+    renderSVG('rotary');
+  }
+}
+
+// Simple illustration SVGs (stylized)
+function renderSVG(type){
+  let svg = '';
+  if(type === 'thickener'){
+    svg = `
+      <svg viewBox="0 0 360 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+        <text x="18" y="26" font-size="14" fill="#111">Thickener</text>
+        <rect x="40" y="48" width="280" height="120" rx="8" fill="#f9f9fb" stroke="#eee"></rect>
+        <path d="M80 80 q40 20 80 0 q40 20 80 0" stroke="#c8102e" fill="none" stroke-width="4"/>
+        <text x="24" y="178" font-size="12" fill="#666">Underflow (dense) ↓  Overflow (clarified) ↑</text>
+      </svg>`;
+  } else if(type === 'filterpress'){
+    svg = `
+      <svg viewBox="0 0 360 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+        <text x="18" y="26" font-size="14" fill="#111">Filter Press</text>
+        <rect x="40" y="60" width="280" height="90" rx="6" fill="#fafafa" stroke="#eee"></rect>
+        <rect x="50" y="70" width="40" height="70" rx="4" fill="#fff" stroke="#ddd"></rect>
+        <rect x="100" y="70" width="40" height="70" rx="4" fill="#fff" stroke="#ddd"></rect>
+        <rect x="150" y="70" width="40" height="70" rx="4" fill="#fff" stroke="#ddd"></rect>
+        <text x="24" y="176" font-size="12" fill="#666">Cake forms between plates → cake discharged</text>
+      </svg>`;
+  } else if(type === 'vacuum'){
+    svg = `
+      <svg viewBox="0 0 360 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+        <text x="18" y="26" font-size="14" fill="#111">Vacuum Filter</text>
+        <rect x="40" y="70" width="280" height="60" rx="6" fill="#f9fbff" stroke="#eee"></rect>
+        <path d="M60 120 v20 h240 v-20" stroke="#ddd" fill="none"/>
+        <text x="24" y="170" font-size="12" fill="#666">Cake→ drum rotates → vacuum draws liquid</text>
+      </svg>`;
+  } else if(type === 'centrifuge'){
+    svg = `
+      <svg viewBox="0 0 360 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+        <text x="18" y="26" font-size="14" fill="#111">Centrifuge</text>
+        <circle cx="180" cy="110" r="48" fill="#fafafa" stroke="#eee"></circle>
+        <path d="M180 62 v-18" stroke="#c8102e" stroke-width="4"/>
+        <text x="24" y="178" font-size="12" fill="#666">High g separates solids → concentrate</text>
+      </svg>`;
+  } else {
+    svg = `
+      <svg viewBox="0 0 360 220" width="100%" height="220" xmlns="http://www.w3.org/2000/svg">
+        <text x="18" y="26" font-size="14" fill="#111">Rotary Drum Filter</text>
+        <rect x="40" y="70" width="220" height="80" rx="8" fill="#fafafa" stroke="#eee"></rect>
+        <circle cx="280" cy="110" r="34" fill="#fff" stroke="#ddd"></circle>
+        <text x="24" y="178" font-size="12" fill="#666">Drum rotates; cake scraped off</text>
+      </svg>`;
+  }
+  svgWrap.innerHTML = svg;
+}
+
+/* Core models (simplified)
+   - All models produce time-series for t from 0..T (minutes)
+   - Conversions:
+     feed_flow (m3/h) -> m3/min = /60
+     solids fraction (wt%) -> solids mass flow (kg/h) etc.
+*/
+
+/* Utility: mass & volume conversions */
+function feedMassFlow_kg_per_min(flow_m3h, solids_wt_pct, rho_s, rho_w){
+  // total mass flow approx = solids_vol * rho_s + water_vol * rho_w, but simpler:
+  // assume feed density ≈ rho_w (slurry dilute) for volume -> mass of water; use solids wt% for solids mass fraction by mass.
+  const flow_m3_per_min = flow_m3h / 60;
+  const total_mass_per_min = flow_m3_per_min * rho_w; // approx, kg/min
+  const solids_mass_per_min = total_mass_per_min * (solids_wt_pct/100);
+  const water_mass_per_min = total_mass_per_min - solids_mass_per_min;
+  return {total_mass_per_min, solids_mass_per_min, water_mass_per_min, flow_m3_per_min};
+}
+
+/* Thickener model:
+   - Underflow solids wt% target (user) and flux (m3/m2·h) determine if overflow clarifies
+   - Simplified: available underflow = min(feed, area*flux/60), adjust concentration
+*/
+function simulate_thickener(params, feed, duration_min=60){
+  const area = params.area; // m2
+  const flux_m3ph = params.flux * area; // m3/h
+  const feed_m3ph = feed.flow_m3h;
+  // if flux > feed/area then may not reach target -> lower thickening
+  // compute underflow fraction (m3/h) = min(feed, area*flux)
+  const underflow_m3h = Math.min(feed_m3ph, params.flux * area);
+  const underflow_m3min = underflow_m3h / 60;
+  // compute solids mass flow (kg/min)
+  const feedMass = feedMassFlow_kg_per_min(feed.flow_m3h, feed.solids_wt_pct, feed.rho_s, feed.rho_w);
+  const solids_per_min = feedMass.solids_mass_per_min;
+  // target solid wt% -> compute underflow concentration by mass: if underflow small -> solids concentrate
+  const target_wt = params.target_wt_pct;
+  const underflow_total_mass_per_min = (solids_per_min) / (target_wt/100);
+  // if underflow_volume (m3/min) insufficient to contain that mass at target density, adjust:
+  const underflow_vol_needed = underflow_total_mass_per_min / feed.rho_w; // approx
+  const actual_underflow_vol = Math.max(underflow_m3min, underflow_vol_needed);
+  // water removed per min = feed vol - underflow vol
+  const water_removed_per_min = feed.flow_m3h/60 - actual_underflow_vol;
+  // produce time-series linearly approaching target within some tau (minutes)
+  const tau = 10; // convergence time
+  const times = [], solids_out_pct = [], water_removed_cum = [];
+  let cumWater = 0;
+  for(let t=0;t<=duration_min;t++){
+    const approach = 1 - Math.exp(-t/Math.max(1,tau));
+    const current_wt = feed.solids_wt_pct + (target_wt - feed.solids_wt_pct) * approach;
+    const current_water_removed = water_removed_per_min * (approach); // proportionally removed
+    cumWater += current_water_removed;
+    times.push(t);
+    solids_out_pct.push(Math.min(100, current_wt));
+    water_removed_cum.push(cumWater);
+  }
+  const summary = {final_wt: solids_out_pct[solids_out_pct.length-1], water_removed_per_h: water_removed_per_min*60, times, solids_out_pct, water_removed_cum};
+  return summary;
+}
+
+/* Filter Press model:
+   - Cycle-based: each cycle produces cake with moisture depending on pressure and cake compressibility
+   - Simplified cake moisture (wt% solids) = base + k / pressure (higher pressure -> drier)
+*/
+function simulate_filterpress(params, feed, duration_min=60){
+  const cycle_min = params.cycle_min;
+  const area = params.area;
+  const pressure = params.press_bar;
+  const feed_m3min = feed.flow_m3h / 60;
+  // solids mass per minute
+  const feedMass = feedMassFlow_kg_per_min(feed.flow_m3h, feed.solids_wt_pct, feed.rho_s, feed.rho_w);
+  const solids_per_min = feedMass.solids_mass_per_min;
+  // cake moisture model
+  const base_solid_pct = 30; // typical base: 30% solids in cake at low pressure
+  const k = 200; // empirical constant
+  const cake_solid_pct = Math.min(95, base_solid_pct + k / Math.max(0.1, pressure)); // wt% solids in cake
+  // per cycle, cake mass (m3) = feed volumne * cycle_min / some factor
+  const cycles = Math.max(1, Math.floor(duration_min / cycle_min));
+  const cake_time_min = cycle_min;
+  const times = [], solids_out_pct = [], water_removed_cum = [];
+  let cumWater = 0;
+  for(let c=0;c<cycles;c++){
+    // assume during cycle, fraction of solids captured = 0.98
+    const solids_captured = solids_per_min * cake_time_min * 0.98;
+    const cake_total_mass = solids_captured / (cake_solid_pct/100);
+    const water_in_cake = cake_total_mass - solids_captured;
+    // distribute over cycle minutes
+    for(let t=0;t<cake_time_min;t++){
+      const global_t = c * cake_time_min + t;
+      const frac = (t+1)/cake_time_min;
+      times.push(global_t);
+      solids_out_pct.push(cake_solid_pct);
+      cumWater += water_in_cake / cake_time_min;
+      water_removed_cum.push(cumWater);
+    }
+  }
+  // if duration_min more than cycles*cycle_min, pad with steady state
+  while(times.length <= duration_min){
+    const lastt = times.length?times[times.length-1]+1:0;
+    times.push(lastt);
+    solids_out_pct.push(cake_solid_pct);
+    water_removed_cum.push(cumWater);
+  }
+  const summary = {final_wt: cake_solid_pct, water_removed_per_h: (cumWater/(times.length/60)), times, solids_out_pct, water_removed_cum};
+  return summary;
+}
+
+/* Vacuum filter model:
+   - Cake moisture decreases with residence time and vacuum level
+   - simple exponential drying: moisture(t) = initial_moisture * exp(-k*t) where k ~ vacuum/100
+*/
+function simulate_vacuum(params, feed, duration_min=60){
+  const area = params.area;
+  const vacuum = params.vac_kpa;
+  const res_time = params.res_time_min;
+  const tau = Math.max(0.1, 30 / (vacuum/10 + 1)); // characteristic min
+  const initial_wt = Math.max(5, Math.min(90, feed.solids_wt_pct + 5)); // initial cake solids ~ feed + 5
+  const times = [], solids_out_pct = [], water_removed_cum = [];
+  let cumWater = 0;
+  // simulate until duration
+  for(let t=0;t<=duration_min;t++){
+    // assume available fraction processed per minute = area * (1/res_time)
+    const processed_frac = Math.min(1, (area / (area + 1)) * (1/res_time));
+    const moisture_factor = 1 - Math.exp(-t/tau);
+    const current_wt = initial_wt + (50 - initial_wt) * (vacuum/100) * moisture_factor * 0.02; // simplified
+    // approximate water removed per min proportional to processed_frac
+    const water_removed_min = feed.flow_m3h/60 * processed_frac * 0.5 * moisture_factor;
+    cumWater += water_removed_min;
+    times.push(t);
+    solids_out_pct.push(Math.min(95, current_wt));
+    water_removed_cum.push(cumWater);
+  }
+  const summary = {final_wt: solids_out_pct[solids_out_pct.length-1], water_removed_per_h: (cumWater/(duration_min/60)), times, solids_out_pct, water_removed_cum};
+  return summary;
+}
+
+/* Centrifuge model:
+   - Capture efficiency increases with G and time
+   - solids dryness higher with higher G; simple logistic
+*/
+function simulate_centrifuge(params, feed, duration_min=60){
+  const G = params.G;
+  const eff = params.eff_capture/100;
+  const throughput = params.through_m3h;
+  const times = [], solids_out_pct = [], water_removed_cum = [];
+  let cumWater = 0;
+  // model: dryness = base + (max-base) * (1 - exp(-k*t)), k ~ ln(G)/100
+  const base = Math.max(30, feed.solids_wt_pct);
+  const maxdry = 90;
+  const k = Math.log(Math.max(2, G))/100;
+  for(let t=0;t<=duration_min;t++){
+    const dryness = base + (maxdry-base)*(1 - Math.exp(-k*t))* (eff);
+    // amount processed per min = throughput/60
+    const proc_m3min = throughput/60;
+    const solids_mass = proc_m3min * feed.rho_w * (feed.solids_wt_pct/100);
+    const water_removed = proc_m3min - (solids_mass / feed.rho_w) * ( (100 - dryness)/dryness ); // rough
+    cumWater += Math.max(0, water_removed);
+    times.push(t);
+    solids_out_pct.push(Math.min(95, dryness));
+    water_removed_cum.push(cumWater);
+  }
+  const summary = {final_wt: solids_out_pct[solids_out_pct.length-1], water_removed_per_h: (cumWater/(duration_min/60)), times, solids_out_pct, water_removed_cum};
+  return summary;
+}
+
+/* Rotary drum model:
+   - cake formed and drained; dryness depends on drain time and rpm
+*/
+function simulate_rotary(params, feed, duration_min=60){
+  const area = params.area;
+  const rpm = params.rpm;
+  const drain = params.drain_min;
+  const times = [], solids_out_pct = [], water_removed_cum = [];
+  let cumWater = 0;
+  const base_dry = Math.max(20, feed.solids_wt_pct + 5);
+  for(let t=0;t<=duration_min;t++){
+    const cycles = Math.floor(t / drain) + 1;
+    const dryness = Math.min(85, base_dry + Math.log(1 + rpm) * 3);
+    const water_removed_min = feed.flow_m3h/60 * 0.4 * (dryness/100);
+    cumWater += water_removed_min;
+    times.push(t);
+    solids_out_pct.push(dryness);
+    water_removed_cum.push(cumWater);
+  }
+  const summary = {final_wt: solids_out_pct[solids_out_pct.length-1], water_removed_per_h: (cumWater/(duration_min/60)), times, solids_out_pct, water_removed_cum};
+  return summary;
+}
+
+// Dispatcher
+function runSimulation(){
+  // read common inputs
+  const feed_flow = Math.max(0.0001, parseFloat(feedFlowEl.value)); // m3/h
+  const feed_solids = Math.max(0.01, parseFloat(feedSolidEl.value)); // wt%
+  const rho_s = parseFloat(rho_sEl.value);
+  const rho_w = parseFloat(rho_wEl.value);
+  const equip = equipSel.value;
+
+  // create feed object
+  const feed = {flow_m3h: feed_flow, solids_wt_pct: feed_solids, rho_s: rho_s, rho_w: rho_w};
+
+  // read equipment parameters and call model
+  let summary = null;
+  if(equip === 'thickener'){
+    const area = Math.max(0.1, parseFloat(document.getElementById('thick_area').value));
+    const target_wt = Math.max(5, parseFloat(document.getElementById('thick_target').value));
+    const flux = Math.max(0.01, parseFloat(document.getElementById('thick_flux').value)); // m3/m2·h
+    summary = simulate_thickener({area, target_wt_pct: target_wt, flux}, feed, 60);
+  } else if(equip === 'filterpress'){
+    const area = Math.max(0.1, parseFloat(document.getElementById('fp_area').value));
+    const pressure = Math.max(0.1, parseFloat(document.getElementById('fp_pressure').value));
+    const cycle = Math.max(1, parseFloat(document.getElementById('fp_cycle').value));
+    summary = simulate_filterpress({area, pressure, cycle_min: cycle}, feed, 120);
+  } else if(equip === 'vacuum'){
+    const area = Math.max(0.1, parseFloat(document.getElementById('vac_area').value));
+    const vac = Math.max(1, parseFloat(document.getElementById('vac_vac').value));
+    const rtime = Math.max(0.1, parseFloat(document.getElementById('vac_time').value));
+    summary = simulate_vacuum({area, vac_kpa: vac, res_time_min: rtime}, feed, 60);
+  } else if(equip === 'centrifuge'){
+    const G = Math.max(1, parseFloat(document.getElementById('cent_g').value));
+    const eff_capture = Math.max(1, parseFloat(document.getElementById('cent_eff').value));
+    const through = Math.max(0.01, parseFloat(document.getElementById('cent_through').value));
+    summary = simulate_centrifuge({G, eff_capture, through}, feed, 60);
+  } else {
+    const area = Math.max(0.1, parseFloat(document.getElementById('rot_area').value));
+    const rpm = Math.max(1, parseFloat(document.getElementById('rot_rpm').value));
+    const drain = Math.max(0.1, parseFloat(document.getElementById('rot_time').value));
+    summary = simulate_rotary({area, rpm, drain_min: drain}, feed, 60);
+  }
+
+  // compute simple efficiency metric: water removed / total water input
+  const feedMass = feedMassFlow_kg_per_min(feed_flow, feed_solids, rho_s, rho_w);
+  const total_water_in_m3_per_min = feed.flow_m3h/60 - (feedMass.solids_mass_per_min / rho_s);
+  const water_removed_per_min = summary.water_removed_cum[summary.water_removed_cum.length-1] / summary.times.length; // approx average per minute
+  const water_removed_per_h = summary.water_removed_per_h;
+  const eff_pct = total_water_in_m3_per_min>0 ? ( (water_removed_per_min) / total_water_in_m3_per_min * 100) : 0;
+
+  // display results
+  solidOutEl.textContent = summary.final_wt.toFixed(2) + ' %';
+  waterRemovedEl.textContent = (summary.water_removed_per_h).toFixed(3) + ' m³/h';
+  effDewEl.textContent = (Math.min(100, Math.max(0, eff_pct))).toFixed(2) + ' %';
+
+  // fill table
+  tableBody.innerHTML = '';
+  for(let i=0;i<summary.times.length;i++){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${summary.times[i]}</td><td>${summary.solids_out_pct[i].toFixed(2)}</td><td>${(summary.water_removed_cum[i]).toFixed(5)}</td>`;
+    tableBody.appendChild(tr);
+  }
+
+  // chart: solids_out_pct vs time and water_removed_cum vs time (two axes)
+  renderChart(summary.times, summary.solids_out_pct, summary.water_removed_cum);
+  lastTimeseries = summary;
+}
+
+// Chart rendering
+function renderChart(times, solidsPct, waterCum){
+  const ctx = document.getElementById('dewChart').getContext('2d');
+  if(dewChart) dewChart.destroy();
+  dewChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: times,
+      datasets: [
+        { label: 'Solid wt% (out)', data: solidsPct, yAxisID:'y1', tension:0.25, borderWidth:2, pointRadius:0 },
+        { label: 'Cumulative water removed (m³)', data: waterCum, yAxisID:'y2', tension:0.25, borderWidth:2, pointRadius:0 }
+      ]
+    },
+    options: {
+      responsive: true,
+      interaction: {mode:'index', intersect:false},
+      scales: {
+        x: { title:{display:true,text:'Time (min)'} },
+        y1: { type:'linear', position:'left', title:{display:true,text:'Solid wt%'} },
+        y2: { type:'linear', position:'right', title:{display:true,text:'Water removed (m³)'},
+              grid: { drawOnChartArea: false } }
+      },
+      plugins: { legend: { position: 'top' } }
+    }
+  });
+}
+
+// CSV export
+function exportCSV(){
+  if(!lastTimeseries){ alert('Jalankan simulasi terlebih dahulu.'); return; }
+  const rows = [['time_min','solid_wt_pct','cumulative_water_removed_m3']];
+  for(let i=0;i<lastTimeseries.times.length;i++){
+    rows.push([lastTimeseries.times[i], lastTimeseries.solids_out_pct[i].toFixed(5), lastTimeseries.water_removed_cum[i].toFixed(8)]);
+  }
+  const blob = new Blob([rows.map(r=>r.join(',')).join('\n')], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'dewatering_timeseries.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+// Download chart PNG
+function downloadChart(){
+  if(!dewChart){ alert('Grafik belum tersedia. Jalankan simulasi.'); return; }
+  const a = document.createElement('a');
+  a.href = document.getElementById('dewChart').toDataURL('image/png',1.0);
+  a.download = 'dewatering_chart.png';
+  a.click();
+}
+
+// Reset to defaults
+function resetAll(){
+  feedFlowEl.value = 10;
+  feedSolidEl.value = 20;
+  rho_sEl.value = 2700;
+  rho_wEl.value = 1000;
+  equipSel.value = 'thickener';
+  renderParams();
+  runSimulation();
+}
+
+// Events
+equipSel.addEventListener('change', renderParams);
+runBtn.addEventListener('click', runSimulation);
+resetBtn.addEventListener('click', resetAll);
+document.getElementById('downloadChart').addEventListener('click', downloadChart);
+document.getElementById('exportCsv').addEventListener('click', exportCSV);
+
+// init
+renderParams();
+runSimulation();
+</script>
+</body>
+</html>
